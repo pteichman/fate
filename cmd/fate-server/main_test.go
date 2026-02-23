@@ -59,6 +59,27 @@ func TestLearnGet(t *testing.T) {
 	}
 }
 
+func TestLearnGetNoSideEffect(t *testing.T) {
+	model := fate.NewModel(fate.Config{})
+	ts := NewServer(model)
+	defer ts.Close()
+
+	// GET to /learn should be rejected and should NOT learn the text.
+	res, err := http.Get(ts.URL + "/learn?q=secret+side+effect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("GET /learn -> %v, want %v", res.StatusCode, http.StatusMethodNotAllowed)
+	}
+
+	// Verify the model didn't learn anything.
+	reply := model.Reply("secret")
+	if reply != "" {
+		t.Fatalf("model learned from GET request: Reply => %q", reply)
+	}
+}
+
 func TestReply(t *testing.T) {
 	model := fate.NewModel(fate.Config{})
 	model.Learn("foo bar baz")
