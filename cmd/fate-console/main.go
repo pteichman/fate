@@ -28,7 +28,7 @@ func main() {
 	)
 	if *writeFilename != "" {
 		toLearn = append(toLearn, *writeFilename)
-		writeFile, err = os.OpenFile(*writeFilename, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		writeFile, err = os.OpenFile(*writeFilename, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if err != nil {
 			fmt.Printf("Error: opening log: %v\n", err)
 			os.Exit(1)
@@ -65,7 +65,9 @@ loop:
 		if line != "" {
 			console.AppendHistory(line)
 			if writeFile != nil {
-				writeFile.WriteString(line + "\n")
+				if _, err := writeFile.WriteString(line + "\n"); err != nil {
+				fmt.Printf("Error: writing log: %v\n", err)
+			}
 			}
 		}
 
@@ -108,17 +110,19 @@ func learnFile(m *fate.Model, path string) error {
 
 func loadHistory(console *liner.State, filename string) {
 	f, err := os.Open(filename)
-	if err != nil && !os.IsNotExist(err) {
-		fmt.Printf("Reading %s: %s\n", filename, err)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			fmt.Printf("Reading %s: %s\n", filename, err)
+		}
 		return
 	}
+	defer f.Close()
 
 	console.ReadHistory(f)
-	f.Close()
 }
 
 func saveHistory(console *liner.State, filename string) {
-	f, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE, 0666)
+	f, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE, 0600)
 	if err != nil {
 		fmt.Println(err)
 		return
