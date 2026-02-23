@@ -1,6 +1,9 @@
 package fate
 
-import "testing"
+import (
+	"sync"
+	"testing"
+)
 
 func TestPrng_Next(t *testing.T) {
 	r := &prng{1}
@@ -37,4 +40,30 @@ func TestPrng_ZeroSeedRecovery(t *testing.T) {
 	if v == 0 {
 		t.Fatal("Next() returned 0 from zero seed")
 	}
+}
+
+func TestPrng_Concurrent(t *testing.T) {
+	r := &prng{42}
+
+	const goroutines = 10
+	const iterations = 1000
+
+	var wg sync.WaitGroup
+	wg.Add(goroutines)
+
+	for g := 0; g < goroutines; g++ {
+		go func() {
+			defer wg.Done()
+			for i := 0; i < iterations; i++ {
+				v := r.Next()
+				if v == 0 {
+					t.Errorf("Next() returned 0")
+					return
+				}
+				r.Intn(100)
+			}
+		}()
+	}
+
+	wg.Wait()
 }
