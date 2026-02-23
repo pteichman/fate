@@ -88,6 +88,32 @@ func TestModel_Empty(t *testing.T) {
 	}
 }
 
+func TestModel_EmptyChain(t *testing.T) {
+	// Verify followfwd/followrev return partial results on an empty
+	// chain instead of panicking.
+	model := NewModel(Config{})
+	model.Learn("one two")
+
+	// A model with minimal data should still produce replies without
+	// crashing, even if chains are short.
+	for i := 0; i < 100; i++ {
+		reply := model.Reply("one")
+		if reply == "" {
+			t.Fatal("Reply returned empty string on learned model")
+		}
+	}
+}
+
+func TestModel_SingleWordNotLearned(t *testing.T) {
+	model := NewModel(Config{})
+	model.Learn("hello")
+
+	reply := model.Reply("hello")
+	if reply != "" {
+		t.Errorf("Reply after single-word Learn => %q, want empty", reply)
+	}
+}
+
 // BenchmarkModel_Overhead checks the constant overhead of learning
 // already-learned trigrams.
 func BenchmarkModel_Overhead(b *testing.B) {
