@@ -55,11 +55,11 @@ func TestDirection(t *testing.T) {
 		pos      int
 		expected quotetype
 	}{
-		{`"hello"`, 0, open},          // quote at start of word
-		{`"hello"`, 6, close},         // quote at end of word
-		{`he"llo`, 2, open},           // closer to start of word
-		{`hell"o`, 4, close},          // closer to end of word
-		{`h"ello`, 1, open},           // quote near start
+		{`"hello"`, 0, open},  // quote at start of word
+		{`"hello"`, 6, close}, // quote at end of word
+		{`he"llo`, 2, open},   // closer to start of word
+		{`hell"o`, 4, close},  // closer to end of word
+		{`h"ello`, 1, open},   // quote near start
 	}
 
 	for _, tt := range tests {

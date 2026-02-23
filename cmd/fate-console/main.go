@@ -66,8 +66,8 @@ loop:
 			console.AppendHistory(line)
 			if writeFile != nil {
 				if _, err := writeFile.WriteString(line + "\n"); err != nil {
-				fmt.Printf("Error: writing log: %v\n", err)
-			}
+					fmt.Printf("Error: writing log: %v\n", err)
+				}
 			}
 		}
 
