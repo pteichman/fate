@@ -31,7 +31,7 @@ func (t *tokset) Add(tok token) bool {
 		return t.add3(tok)
 	}
 
-	panic("oops")
+	panic("token value exceeds maximum supported (0xFFFFFF)")
 }
 
 func (t *tokset) span1() []byte {
@@ -183,7 +183,7 @@ func (t tokset) Index(n int) token {
 		return unpack3(span[3*(n-(int(t.c2)+int(t.c1))):])
 	}
 
-	panic("oops")
+	panic("tokset index out of range")
 }
 
 func (t tokset) Choice(r intn) token {
