@@ -5,7 +5,6 @@ import (
 	cryptorand "crypto/rand"
 	"encoding/binary"
 	"expvar"
-	"log"
 	"math/rand"
 	"strings"
 	"sync"
@@ -64,7 +63,9 @@ func (c Config) randOrDefault() rand.Source {
 	}
 
 	var seed int64
-	binary.Read(cryptorand.Reader, binary.LittleEndian, &seed)
+	if err := binary.Read(cryptorand.Reader, binary.LittleEndian, &seed); err != nil {
+		panic("failed to seed random number generator: " + err.Error())
+	}
 	return rand.NewSource(seed)
 }
 
@@ -241,7 +242,7 @@ func (m *Model) followfwd(path []token, tri trigrams, pos bigram, goal token) []
 	for {
 		toks := tri.Fwd(pos)
 		if toks.Len() == 0 {
-			log.Fatal("ran out of chain at", pos)
+			return path
 		}
 
 		tok := toks.Choice(m.rand)
@@ -258,7 +259,7 @@ func (m *Model) followrev(path []token, tri trigrams, pos bigram, goal token) []
 	for {
 		toks := tri.Rev(pos)
 		if toks.Len() == 0 {
-			log.Fatal("ran out of chain at", pos)
+			return path
 		}
 
 		tok := toks.Choice(m.rand)
