@@ -37,6 +37,7 @@ func main() {
 		Addr:         ":8080",
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 10 * time.Second,
+		IdleTimeout:  15 * time.Second,
 	}
 
 	log.Printf("Listening on %s", srv.Addr)
@@ -60,7 +61,7 @@ func (h handler) reply(w http.ResponseWriter, req *http.Request) {
 	timeout := time.After(time.Second)
 
 	q := req.FormValue("q")
-	maxlen := parseint(req.FormValue("maxlen"))
+	maxlen := parseInt(req.FormValue("maxlen"))
 
 	reply := h.model.Reply(q)
 	for maxlen > 0 && len(reply) > maxlen {
@@ -74,19 +75,21 @@ func (h handler) reply(w http.ResponseWriter, req *http.Request) {
 		reply = h.model.Reply(q)
 	}
 
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Write([]byte(reply))
 }
 
 func (h handler) learn(w http.ResponseWriter, req *http.Request) {
 	if req.Method != "POST" {
 		http.Error(w, "Invalid request method", http.StatusMethodNotAllowed)
+		return
 	}
 
 	q := req.FormValue("q")
 	h.model.Learn(q)
 }
 
-func parseint(s string) int {
+func parseInt(s string) int {
 	v, err := strconv.ParseInt(s, 10, 32)
 	if err != nil {
 		v = 0
