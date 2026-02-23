@@ -2,6 +2,7 @@ package fate
 
 import (
 	"strings"
+	"sync"
 	"unicode"
 
 	"golang.org/x/text/runes"
@@ -16,13 +17,23 @@ type Stemmer interface {
 
 // DefaultStemmer makes reply inputs insensitive to case, accents, and
 // punctuation.
-var DefaultStemmer = &cleaner{}
+var DefaultStemmer = &cleaner{
+	pool: sync.Pool{
+		New: func() interface{} {
+			return transform.Chain(norm.NFD, runes.Remove(runes.Predicate(isNonWord)), norm.NFC)
+		},
+	},
+}
 
-type cleaner struct{}
+type cleaner struct {
+	pool sync.Pool
+}
 
 func (c *cleaner) Stem(s string) string {
-	tran := transform.Chain(norm.NFD, runes.Remove(runes.Predicate(isNonWord)), norm.NFC)
+	tran := c.pool.Get().(transform.Transformer)
+	tran.Reset()
 	ret, _, err := transform.String(tran, strings.ToLower(s))
+	c.pool.Put(tran)
 	if err != nil {
 		return s
 	}
