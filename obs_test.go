@@ -12,9 +12,9 @@ func TestBigrams_Observe(t *testing.T) {
 	bi.Observe(&a, 1, 3)
 	bi.Observe(&a, 1, 2) // duplicate
 
-	ts := bi[1]
-	if ts == nil {
-		t.Fatal("bigrams[1] is nil after Observe")
+	ts, ok := bi[1]
+	if !ok {
+		t.Fatal("bigrams[1] is missing after Observe")
 	}
 
 	if ts.Len() != 2 {
@@ -26,9 +26,9 @@ func TestBigrams_Observe(t *testing.T) {
 		t.Errorf("bigrams[1].Tokens() => %v, want [2 3]", tokens)
 	}
 
-	// Unobserved key should be nil.
-	if bi[99] != nil {
-		t.Error("bigrams[99] should be nil")
+	// Unobserved key should be absent.
+	if _, ok := bi[99]; ok {
+		t.Error("bigrams[99] should be absent")
 	}
 }
 

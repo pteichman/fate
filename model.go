@@ -189,7 +189,7 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 		pivot = token(r.Intn(m.tokens.Len()-2) + 2)
 	}
 
-	fwdctx := bigram{tok0: pivot, tok1: m.bi[pivot].Choice(m.arena, r)}
+	fwdctx := bigram{tok0: pivot, tok1: m.bi.Fwd(pivot).Choice(m.arena, r)}
 
 	start, end := m.startTok, m.endTok
 

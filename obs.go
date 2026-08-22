@@ -1,15 +1,27 @@
 package fate
 
-type bigrams map[token]*tokset
+// bigrams holds each token's follower set in the map by value, for the
+// same reason trigrams holds fwdrev by value: a tokset is 16 pointer-free
+// bytes, so storing it inline is cheaper than a pointer to its own
+// allocation and leaves the buckets with nothing for the collector to
+// trace.
+type bigrams map[token]tokset
 
 func (b bigrams) Observe(a *arena, tok0 token, tok1 token) {
 	ctx, ok := b[tok0]
 	if !ok {
-		ctx = &tokset{}
-		b[tok0] = ctx
 		stats.Add("TokenLearned", 1)
 	}
 	ctx.Add(a, tok1)
+
+	// ctx is a copy, so the updated set only takes effect once it
+	// goes back into the map.
+	b[tok0] = ctx
+}
+
+// Fwd returns the tokens that have followed tok.
+func (b bigrams) Fwd(tok token) tokview {
+	return tokview{b[tok]}
 }
 
 type fwdrev struct {
@@ -75,10 +87,10 @@ type tokview struct {
 	set tokset
 }
 
-func (v *tokview) Len() int { return v.set.Len() }
+func (v tokview) Len() int { return v.set.Len() }
 
-func (v *tokview) Index(a *arena, i int) token { return v.set.Index(a, i) }
+func (v tokview) Index(a *arena, i int) token { return v.set.Index(a, i) }
 
-func (v *tokview) Choice(a *arena, r intn) token { return v.set.Choice(a, r) }
+func (v tokview) Choice(a *arena, r intn) token { return v.set.Choice(a, r) }
 
-func (v *tokview) Tokens(a *arena) []token { return v.set.Tokens(a) }
+func (v tokview) Tokens(a *arena) []token { return v.set.Tokens(a) }
