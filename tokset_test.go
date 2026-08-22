@@ -9,19 +9,20 @@ import (
 func TestTokSet_Add(t *testing.T) {
 	var tests = []struct {
 		toks     []token
-		expected *tokset
+		expected []token
 	}{
-		{[]token{9, 7, 5, 3, 1}, toks(1, 3, 5, 7, 9)},
+		{[]token{9, 7, 5, 3, 1}, []token{1, 3, 5, 7, 9}},
 	}
 
 	for _, tt := range tests {
+		var a arena
 		var ts tokset
 
 		for _, tok := range tt.toks {
-			ts.Add(tok)
+			ts.Add(&a, tok)
 		}
 
-		if !reflect.DeepEqual(ts.Tokens(), tt.expected.Tokens()) {
+		if !reflect.DeepEqual(ts.Tokens(&a), tt.expected) {
 			t.Errorf("Add(%v) -> %v, expected %v", tt.toks, ts, tt.expected)
 		}
 	}
@@ -30,26 +31,28 @@ func TestTokSet_Add(t *testing.T) {
 func TestTokSet_AddLarger(t *testing.T) {
 	var tests = []struct {
 		toks     []token
-		expected *tokset
+		expected []token
 	}{
 		{[]token{0, 1, 0xFF, 0xFF + 1, 0xFFFF, 0xFFFF + 1, 0xFFFFFF},
-			toks(0, 1, 0xFF, 0xFF+1, 0xFFFF, 0xFFFF+1, 0xFFFFFF)},
+			[]token{0, 1, 0xFF, 0xFF + 1, 0xFFFF, 0xFFFF + 1, 0xFFFFFF}},
 	}
 
 	for _, tt := range tests {
+		var a arena
 		var ts tokset
 
 		for _, tok := range tt.toks {
-			ts.Add(tok)
+			ts.Add(&a, tok)
 		}
 
-		if !reflect.DeepEqual(ts.Tokens(), tt.expected.Tokens()) {
+		if !reflect.DeepEqual(ts.Tokens(&a), tt.expected) {
 			t.Errorf("Add(%v) -> %v, expected %v", tt.toks, ts, tt.expected)
 		}
 	}
 }
 
 func TestTokSet_LenAndIndex(t *testing.T) {
+	var a arena
 	var ts tokset
 	if ts.Len() != 0 {
 		t.Errorf("empty tokset Len() => %d, want 0", ts.Len())
@@ -57,7 +60,7 @@ func TestTokSet_LenAndIndex(t *testing.T) {
 
 	tokens := []token{5, 0x1FF, 0x1FFFF}
 	for _, tok := range tokens {
-		ts.Add(tok)
+		ts.Add(&a, tok)
 	}
 
 	if ts.Len() != 3 {
@@ -66,7 +69,7 @@ func TestTokSet_LenAndIndex(t *testing.T) {
 
 	// Index should return tokens in sorted order within each width class.
 	for i := 0; i < ts.Len(); i++ {
-		tok := ts.Index(i)
+		tok := ts.Index(&a, i)
 		if tok != tokens[i] {
 			t.Errorf("Index(%d) => %d, want %d", i, tok, tokens[i])
 		}
@@ -74,16 +77,17 @@ func TestTokSet_LenAndIndex(t *testing.T) {
 }
 
 func TestTokSet_Tokens(t *testing.T) {
+	var a arena
 	var ts tokset
-	if len(ts.Tokens()) != 0 {
+	if len(ts.Tokens(&a)) != 0 {
 		t.Error("empty tokset Tokens() should be empty")
 	}
 
-	ts.Add(3)
-	ts.Add(1)
-	ts.Add(0x100)
+	ts.Add(&a, 3)
+	ts.Add(&a, 1)
+	ts.Add(&a, 0x100)
 
-	got := ts.Tokens()
+	got := ts.Tokens(&a)
 	want := []token{1, 3, 0x100}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Tokens() => %v, want %v", got, want)
@@ -91,15 +95,16 @@ func TestTokSet_Tokens(t *testing.T) {
 }
 
 func TestTokSet_Choice(t *testing.T) {
+	var a arena
 	var ts tokset
-	ts.Add(10)
-	ts.Add(20)
-	ts.Add(30)
+	ts.Add(&a, 10)
+	ts.Add(&a, 20)
+	ts.Add(&a, 30)
 
 	r := &prng{42}
 	seen := make(map[token]bool)
 	for i := 0; i < 100; i++ {
-		tok := ts.Choice(r)
+		tok := ts.Choice(&a, r)
 		if tok != 10 && tok != 20 && tok != 30 {
 			t.Fatalf("Choice() => %d, not in set", tok)
 		}
@@ -112,13 +117,14 @@ func TestTokSet_Choice(t *testing.T) {
 }
 
 func TestTokSet_Duplicate(t *testing.T) {
+	var a arena
 	var ts tokset
-	had := ts.Add(5)
+	had := ts.Add(&a, 5)
 	if had {
 		t.Error("first Add should return false")
 	}
 
-	had = ts.Add(5)
+	had = ts.Add(&a, 5)
 	if !had {
 		t.Error("duplicate Add should return true")
 	}
@@ -129,11 +135,12 @@ func TestTokSet_Duplicate(t *testing.T) {
 }
 
 func TestTokSet_NilLen(t *testing.T) {
+	var a arena
 	var ts *tokset
 	if ts.Len() != 0 {
 		t.Errorf("nil tokset Len() => %d, want 0", ts.Len())
 	}
-	if ts.Tokens() != nil {
+	if ts.Tokens(&a) != nil {
 		t.Error("nil tokset Tokens() should be nil")
 	}
 }
@@ -171,11 +178,12 @@ func TestTokSet2_NilTokens(t *testing.T) {
 }
 
 func BenchmarkTokset_Add(b *testing.B) {
+	var a arena
 	var ts tokset
 
 	rnd := rand.New(rand.NewSource(0))
 
 	for i := 0; i < b.N; i++ {
-		ts.Add(token(rnd.Intn(100000)))
+		ts.Add(&a, token(rnd.Intn(100000)))
 	}
 }

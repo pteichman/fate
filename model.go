@@ -36,6 +36,10 @@ type Model struct {
 
 	tri trigrams
 
+	// arena holds the token buffers of any tokset above that has
+	// outgrown its inline storage.
+	arena *arena
+
 	lock *sync.RWMutex
 	rand *prng
 }
@@ -81,6 +85,8 @@ func NewModel(opts Config) *Model {
 
 		bi:  make(bigrams),
 		tri: make(trigrams),
+
+		arena: &arena{},
 
 		lock: &sync.RWMutex{},
 		rand: &prng{uint64(seed)},
@@ -150,8 +156,8 @@ func learnable(s string) bool {
 
 func (m *Model) observe(tok0, tok1, tok2, tok3 token) {
 	// Observe the trigram: (tok0, tok1, tok2).
-	if !m.tri.Observe(tok0, tok1, tok2, tok3) {
-		m.bi.Observe(tok1, tok2)
+	if !m.tri.Observe(m.arena, tok0, tok1, tok2, tok3) {
+		m.bi.Observe(m.arena, tok1, tok2)
 	}
 }
 
@@ -183,7 +189,7 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 		pivot = token(r.Intn(m.tokens.Len()-2) + 2)
 	}
 
-	fwdctx := bigram{tok0: pivot, tok1: m.bi[pivot].Choice(r)}
+	fwdctx := bigram{tok0: pivot, tok1: m.bi[pivot].Choice(m.arena, r)}
 
 	start, end := m.startTok, m.endTok
 
@@ -245,7 +251,7 @@ func (m *Model) followfwd(path []token, tri trigrams, pos bigram, goal token) []
 			return path
 		}
 
-		tok := toks.Choice(m.rand)
+		tok := toks.Choice(m.arena, m.rand)
 		if tok == goal {
 			return path
 		}
@@ -262,7 +268,7 @@ func (m *Model) followrev(path []token, tri trigrams, pos bigram, goal token) []
 			return path
 		}
 
-		tok := toks.Choice(m.rand)
+		tok := toks.Choice(m.arena, m.rand)
 		if tok == goal {
 			return path
 		}
