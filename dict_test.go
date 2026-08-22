@@ -29,14 +29,6 @@ func TestDict_ID(t *testing.T) {
 	}
 }
 
-func toks(toks ...token) *tokset {
-	ts := &tokset{}
-	for _, tok := range toks {
-		ts.Add(tok)
-	}
-	return ts
-}
-
 func TestDict_CheckID(t *testing.T) {
 	d := newDict()
 
@@ -74,9 +66,9 @@ func TestDict_Syndict(t *testing.T) {
 	var tests = []struct {
 		strs     []string
 		query    string
-		expected *tokset
+		expected []token
 	}{
-		{[]string{"foo", "Foo", "bar", "baz"}, "FOO", toks(0, 1)},
+		{[]string{"foo", "Foo", "bar", "baz"}, "FOO", []token{0, 1}},
 	}
 
 	for ti, tt := range tests {
@@ -87,7 +79,7 @@ func TestDict_Syndict(t *testing.T) {
 		}
 
 		res := d.Syns(tt.query)
-		if !reflect.DeepEqual(res, tt.expected.Tokens()) {
+		if !reflect.DeepEqual(res, tt.expected) {
 			t.Errorf("[%d] Get(%q) => %d, want %d", ti, tt.query, res, tt.expected)
 		}
 	}
