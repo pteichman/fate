@@ -60,11 +60,15 @@ func checkSet(t *testing.T, a *arena, ts *tokset, want map[token]bool) {
 		t.Fatalf("tailLen() => %d, out of bounds for a set of %d", tail, ts.Len())
 	}
 
-	n, w := ts.count(), ts.width()
-	buf := ts.storage(a, n*w)
-	for i := 1; i < n-ts.tailLen(); i++ {
-		if getToken(buf, w, i-1) >= getToken(buf, w, i) {
-			t.Fatalf("sorted region is not sorted at %d", i)
+	// Inline sets are wholly unsorted; only spilled sets maintain
+	// a sorted region below the tail.
+	if ts.spilled() {
+		n, w := ts.count(), ts.width()
+		buf := ts.storage(a, n*w)
+		for i := 1; i < n-ts.tailLen(); i++ {
+			if getToken(buf, w, i-1) >= getToken(buf, w, i) {
+				t.Fatalf("sorted region is not sorted at %d", i)
+			}
 		}
 	}
 }

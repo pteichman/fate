@@ -79,8 +79,10 @@ func (t *tokset) setHandle(h uint64) { binary.LittleEndian.PutUint64(t.data[0:8]
 func (t *tokset) setClass(c uint)    { t.data[8] = byte(c) }
 func (t *tokset) setTail(n int)      { t.data[9] = byte(n) }
 
-// tailLen is the number of trailing elements that are not in sorted
-// order. Inline sets are kept fully sorted, so it is always zero there.
+// tailLen is the number of trailing elements of a spilled set that are
+// not in sorted order. Inline sets are wholly unsorted and always
+// report zero; nothing consults the sorted region while a set is
+// inline.
 func (t *tokset) tailLen() int {
 	if !t.spilled() {
 		return 0
@@ -119,22 +121,32 @@ func (t *tokset) Add(a *arena, tok token) bool {
 	n, w := t.count(), t.width()
 	buf := t.storage(a, n*w)
 
-	// Membership check: the sorted region is binary searched; the
-	// unsorted tail, which is at most maxTail elements and sits in
-	// cache next to it, is scanned.
-	sorted := n - t.tailLen()
-	i := search(buf, w, sorted, tok)
-	if i < sorted && getToken(buf, w, i) == tok {
-		return true
-	}
-
-	for j := sorted; j < n; j++ {
-		if getToken(buf, w, j) == tok {
+	if !t.spilled() {
+		// Inline sets are unsorted: at no more than a dozen
+		// packed tokens, a linear scan beats a binary search
+		// and appending beats keeping order.
+		for i := 0; i < n; i++ {
+			if getToken(buf, w, i) == tok {
+				return true
+			}
+		}
+	} else {
+		// Membership check: the sorted region is binary
+		// searched; the unsorted tail, which is at most maxTail
+		// elements and sits in cache next to it, is scanned.
+		sorted := n - t.tailLen()
+		if i := search(buf, w, sorted, tok); i < sorted && getToken(buf, w, i) == tok {
 			return true
+		}
+
+		for j := sorted; j < n; j++ {
+			if getToken(buf, w, j) == tok {
+				return true
+			}
 		}
 	}
 
-	t.insert(a, i, tok)
+	t.insert(a, tok)
 	return false
 }
 
@@ -202,22 +214,19 @@ func (t *tokset) AppendTo(a *arena, dst []token) []token {
 }
 
 // insert adds tok, which the caller has already established is not in
-// the set. i is tok's insertion point in the sorted region, found by
-// the same search that established absence.
-func (t *tokset) insert(a *arena, i int, tok token) {
+// the set.
+func (t *tokset) insert(a *arena, tok token) {
 	n, w := t.count(), t.width()
 
 	// ensure may move the set out to the arena, so ask it for the
-	// buffer before deciding which branch we are in. A move keeps
-	// element order, so i stays valid.
+	// buffer before deciding which branch we are in.
 	buf := t.ensure(a, n+1, w)
 	t.setCount(n + 1)
 
 	if !t.spilled() {
-		// Inline sets stay fully sorted: the insert moves at most
-		// inlineBytes bytes, which is cheaper than tracking a tail.
-		copy(buf[(i+1)*w:], buf[i*w:n*w])
-		putToken(buf, w, i, tok)
+		// Inline sets are unsorted, so the new token just goes
+		// on the end.
+		putToken(buf, w, n, tok)
 		return
 	}
 
@@ -321,6 +330,12 @@ func (t *tokset) ensure(a *arena, n, w int) []byte {
 	tail := t.tailLen()
 	if t.spilled() {
 		a.release(t.handle(), t.class())
+	} else {
+		// Inline sets are unsorted, but the spilled layout
+		// depends on a sorted region below the tail. Establish
+		// it now; a set spills once, and count is at most a
+		// dozen elements here.
+		sortPacked(dst, count, w)
 	}
 
 	// Writing the header overwrites data, which until now may have
@@ -368,8 +383,21 @@ func repack(dst, src []byte, n, from, to int) {
 	}
 }
 
-// insertionSort sorts toks. It is only ever handed a tail of at most
-// maxTail elements, where it beats sort.Slice and does not allocate.
+// sortPacked sorts n tokens packed at w bytes each in buf. It is only
+// used when an inline set spills, so n is at most inlineBytes.
+func sortPacked(buf []byte, n, w int) {
+	var toks [inlineBytes]token
+	for i := 0; i < n; i++ {
+		toks[i] = getToken(buf, w, i)
+	}
+	insertionSort(toks[:n])
+	for i := 0; i < n; i++ {
+		putToken(buf, w, i, toks[i])
+	}
+}
+
+// insertionSort sorts toks. It is only ever handed at most maxTail
+// elements, where it beats sort.Slice and does not allocate.
 func insertionSort(toks []token) {
 	for i := 1; i < len(toks); i++ {
 		for j := i; j > 0 && toks[j-1] > toks[j]; j-- {
