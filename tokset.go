@@ -116,11 +116,25 @@ func (t *tokset) Add(a *arena, tok token) bool {
 		t.widen(a, w)
 	}
 
-	if t.contains(a, tok) {
+	n, w := t.count(), t.width()
+	buf := t.storage(a, n*w)
+
+	// Membership check: the sorted region is binary searched; the
+	// unsorted tail, which is at most maxTail elements and sits in
+	// cache next to it, is scanned.
+	sorted := n - t.tailLen()
+	i := search(buf, w, sorted, tok)
+	if i < sorted && getToken(buf, w, i) == tok {
 		return true
 	}
 
-	t.insert(a, tok)
+	for j := sorted; j < n; j++ {
+		if getToken(buf, w, j) == tok {
+			return true
+		}
+	}
+
+	t.insert(a, i, tok)
 	return false
 }
 
@@ -170,41 +184,21 @@ func (t *tokset) Tokens(a *arena) []token {
 	return toks
 }
 
-// contains reports whether tok is in the set. The sorted region is
-// binary searched; the unsorted tail, which is at most maxTail
-// elements and sits in cache next to it, is scanned.
-func (t *tokset) contains(a *arena, tok token) bool {
-	n, w := t.count(), t.width()
-	buf := t.storage(a, n*w)
-
-	sorted := n - t.tailLen()
-	if i := search(buf, w, sorted, tok); i < sorted && getToken(buf, w, i) == tok {
-		return true
-	}
-
-	for i := sorted; i < n; i++ {
-		if getToken(buf, w, i) == tok {
-			return true
-		}
-	}
-
-	return false
-}
-
 // insert adds tok, which the caller has already established is not in
-// the set.
-func (t *tokset) insert(a *arena, tok token) {
+// the set. i is tok's insertion point in the sorted region, found by
+// the same search that established absence.
+func (t *tokset) insert(a *arena, i int, tok token) {
 	n, w := t.count(), t.width()
 
 	// ensure may move the set out to the arena, so ask it for the
-	// buffer before deciding which branch we are in.
+	// buffer before deciding which branch we are in. A move keeps
+	// element order, so i stays valid.
 	buf := t.ensure(a, n+1, w)
 	t.setCount(n + 1)
 
 	if !t.spilled() {
 		// Inline sets stay fully sorted: the insert moves at most
 		// inlineBytes bytes, which is cheaper than tracking a tail.
-		i := search(buf, w, n, tok)
 		copy(buf[(i+1)*w:], buf[i*w:n*w])
 		putToken(buf, w, i, tok)
 		return
