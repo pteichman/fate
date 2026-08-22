@@ -197,7 +197,7 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 
 	// Compute the beginning of the sentence by walking from
 	// fwdctx back to start.
-	path = m.followrev(path, m.tri, fwdctx, start)
+	path = m.followrev(path, m.tri, fwdctx, start, r)
 
 	// Reverse what we have so far.
 	reverse(path)
@@ -214,7 +214,7 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 
 		// Compute the end of the sentence by walking forward
 		// from fwdctx to end.
-		path = m.followfwd(path, m.tri, fwdctx, end)
+		path = m.followfwd(path, m.tri, fwdctx, end, r)
 	}
 
 	return path
@@ -244,14 +244,14 @@ func in(haystack []token, needle token) bool {
 	return false
 }
 
-func (m *Model) followfwd(path []token, tri trigrams, pos bigram, goal token) []token {
+func (m *Model) followfwd(path []token, tri trigrams, pos bigram, goal token, r intn) []token {
 	for {
 		toks := tri.Fwd(pos)
 		if toks.Len() == 0 {
 			return path
 		}
 
-		tok := toks.Choice(m.arena, m.rand)
+		tok := toks.Choice(m.arena, r)
 		if tok == goal {
 			return path
 		}
@@ -261,14 +261,14 @@ func (m *Model) followfwd(path []token, tri trigrams, pos bigram, goal token) []
 	}
 }
 
-func (m *Model) followrev(path []token, tri trigrams, pos bigram, goal token) []token {
+func (m *Model) followrev(path []token, tri trigrams, pos bigram, goal token, r intn) []token {
 	for {
 		toks := tri.Rev(pos)
 		if toks.Len() == 0 {
 			return path
 		}
 
-		tok := toks.Choice(m.arena, m.rand)
+		tok := toks.Choice(m.arena, r)
 		if tok == goal {
 			return path
 		}
