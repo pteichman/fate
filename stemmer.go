@@ -30,6 +30,13 @@ type cleaner struct {
 }
 
 func (c *cleaner) Stem(s string) string {
+	// Most words in most corpora are already plain lowercase ASCII,
+	// for which the whole pipeline below -- ToLower, NFD, mark and
+	// punctuation removal, NFC -- is the identity. Skip it.
+	if isLowerASCII(s) {
+		return s
+	}
+
 	tran := c.pool.Get().(transform.Transformer)
 	tran.Reset()
 	ret, _, err := transform.String(tran, strings.ToLower(s))
@@ -38,6 +45,19 @@ func (c *cleaner) Stem(s string) string {
 		return s
 	}
 	return ret
+}
+
+// isLowerASCII reports whether s consists entirely of ASCII lowercase
+// letters and digits, characters that Stem's transform chain passes
+// through unchanged.
+func isLowerASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if ('a' > c || c > 'z') && ('0' > c || c > '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // isNonWord returns strippable Unicode characters: non-spacing marks
