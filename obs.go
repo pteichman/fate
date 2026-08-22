@@ -12,11 +12,13 @@ func (b bigrams) Observe(a *arena, tok0 token, tok1 token) {
 	if !ok {
 		stats.Add("TokenLearned", 1)
 	}
-	ctx.Add(a, tok1)
 
-	// ctx is a copy, so the updated set only takes effect once it
-	// goes back into the map.
-	b[tok0] = ctx
+	// ctx is a copy, so an insert only takes effect once it goes
+	// back into the map. Add mutates the set only when the token
+	// is new, so a duplicate can skip the writeback entirely.
+	if !ctx.Add(a, tok1) {
+		b[tok0] = ctx
+	}
 }
 
 // Fwd returns the tokens that have followed tok.
@@ -48,15 +50,21 @@ func (t trigrams) Observe(a *arena, tok0, tok1, tok2, tok3 token) (had2 bool) {
 		stats.Add("BigramLearned", 1)
 	}
 
-	if !chain.fwd.Add(a, tok3) {
+	had3 := chain.fwd.Add(a, tok3)
+	if !had3 {
 		stats.Add("TrigramLearned", 1)
 	}
 
-	chain.rev.Add(a, tok0)
+	had0 := chain.rev.Add(a, tok0)
 
-	// chain is a copy, so the updated counts only take effect once
-	// it goes back into the map.
-	t[ctx] = chain
+	// chain is a copy, so updates only take effect once it goes
+	// back into the map. Add mutates the set only when its token is
+	// new -- a token already present cannot force a widen, since
+	// width is sized to the largest member -- so a fully duplicate
+	// observation skips the writeback.
+	if !had3 || !had0 {
+		t[ctx] = chain
+	}
 
 	return had2
 }
