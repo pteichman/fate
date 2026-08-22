@@ -223,12 +223,11 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 func (m *Model) conflate(words []string) []token {
 	var pivots = make([]token, 0, len(words))
 	for _, w := range words {
-		syns := m.tokens.Syns(w)
-		if tok, ok := m.tokens.CheckID(w); ok && !in(syns, tok) {
+		n := len(pivots)
+		pivots = m.tokens.AppendSyns(pivots, w)
+		if tok, ok := m.tokens.CheckID(w); ok && !in(pivots[n:], tok) {
 			pivots = append(pivots, tok)
 		}
-
-		pivots = append(pivots, syns...)
 	}
 
 	return pivots
