@@ -3,6 +3,7 @@ package fate
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // words splits a string into words using unicode.IsSpace.
@@ -23,8 +24,9 @@ func (w *words) Next() bool {
 	fieldStart := -1
 	fieldEnd := len(s)
 
-	for i, rune := range s {
-		if unicode.IsSpace(rune) {
+	for i := 0; i < len(s); {
+		space, size := isSpaceAt(s, i)
+		if space {
 			if fieldStart >= 0 {
 				fieldEnd = i
 				break
@@ -32,6 +34,7 @@ func (w *words) Next() bool {
 		} else if fieldStart == -1 {
 			fieldStart = i
 		}
+		i += size
 	}
 
 	if fieldStart == -1 {
@@ -47,4 +50,17 @@ func (w *words) Next() bool {
 
 func (w *words) Word() string {
 	return w.word
+}
+
+// isSpaceAt reports whether the character at s[i] is a space, and how
+// many bytes it occupies. Text is overwhelmingly ASCII, for which the
+// space check is a pair of byte comparisons; only multibyte runes take
+// the unicode tables.
+func isSpaceAt(s string, i int) (space bool, size int) {
+	if c := s[i]; c < utf8.RuneSelf {
+		return c == ' ' || '\t' <= c && c <= '\r', 1
+	}
+
+	r, size := utf8.DecodeRuneInString(s[i:])
+	return unicode.IsSpace(r), size
 }

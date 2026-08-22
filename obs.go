@@ -10,7 +10,7 @@ type bigrams map[token]tokset
 func (b bigrams) Observe(a *arena, tok0 token, tok1 token) {
 	ctx, ok := b[tok0]
 	if !ok {
-		stats.Add("TokenLearned", 1)
+		statTokenLearned.Add(1)
 	}
 
 	// ctx is a copy, so an insert only takes effect once it goes
@@ -47,12 +47,12 @@ func (t trigrams) Observe(a *arena, tok0, tok1, tok2, tok3 token) (had2 bool) {
 
 	chain, had2 := t[ctx]
 	if !had2 {
-		stats.Add("BigramLearned", 1)
+		statBigramLearned.Add(1)
 	}
 
 	had3 := chain.fwd.Add(a, tok3)
 	if !had3 {
-		stats.Add("TrigramLearned", 1)
+		statTrigramLearned.Add(1)
 	}
 
 	had0 := chain.rev.Add(a, tok0)

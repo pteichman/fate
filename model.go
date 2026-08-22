@@ -8,7 +8,6 @@ import (
 	"math/rand"
 	"strings"
 	"sync"
-	"unicode"
 )
 
 type token uint32
@@ -19,7 +18,21 @@ type bigram struct {
 
 var (
 	stats = expvar.NewMap("fate")
+
+	// The observation counters are on the hot path of Learn, and
+	// expvar.Map.Add looks its key up in a sync.Map on every call.
+	// Resolve each counter once instead; Set publishes them under
+	// the same names as before.
+	statTokenLearned   = new(expvar.Int)
+	statBigramLearned  = new(expvar.Int)
+	statTrigramLearned = new(expvar.Int)
 )
+
+func init() {
+	stats.Set("TokenLearned", statTokenLearned)
+	stats.Set("BigramLearned", statBigramLearned)
+	stats.Set("TrigramLearned", statTrigramLearned)
+}
 
 // Model is a trigram language model that can learn and respond to
 // text.
@@ -139,9 +152,10 @@ func (m *Model) Learn(text string) {
 func learnable(s string) bool {
 	n := 0
 	inField := false
-	for _, rune := range s {
+	for i := 0; i < len(s); {
+		space, size := isSpaceAt(s, i)
 		wasInField := inField
-		inField = !unicode.IsSpace(rune)
+		inField = !space
 		if inField && !wasInField {
 			n++
 		}
@@ -149,6 +163,7 @@ func learnable(s string) bool {
 		if n > 1 {
 			return true
 		}
+		i += size
 	}
 
 	return false
