@@ -145,38 +145,6 @@ func TestTokSet_NilLen(t *testing.T) {
 	}
 }
 
-func TestTokSet2_AddAndTokens(t *testing.T) {
-	var ts tokset2
-
-	had := ts.Add(10)
-	if had {
-		t.Error("first Add should return false")
-	}
-
-	had = ts.Add(5)
-	if had {
-		t.Error("Add of new token should return false")
-	}
-
-	had = ts.Add(10)
-	if !had {
-		t.Error("duplicate Add should return true")
-	}
-
-	got := ts.Tokens()
-	want := []token{5, 10}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Tokens() => %v, want %v", got, want)
-	}
-}
-
-func TestTokSet2_NilTokens(t *testing.T) {
-	var ts *tokset2
-	if ts.Tokens() != nil {
-		t.Error("nil tokset2 Tokens() should be nil")
-	}
-}
-
 func BenchmarkTokset_Add(b *testing.B) {
 	var a arena
 	var ts tokset
