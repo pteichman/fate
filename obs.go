@@ -97,7 +97,7 @@ func (e edgeSet) Index(a *arena, store *edgeStore, i int) token {
 	return store.get(e.index()).Index(a, i)
 }
 
-func (e edgeSet) Choice(a *arena, store *edgeStore, r intn) token {
+func (e edgeSet) Choice(a *arena, store *edgeStore, r *prng) token {
 	return e.Index(a, store, r.Intn(e.Len(store)))
 }
 
@@ -210,7 +210,7 @@ func (v tokview) Index(a *arena, i int) token {
 	return v.edge.Index(a, v.store, i)
 }
 
-func (v tokview) Choice(a *arena, r intn) token {
+func (v tokview) Choice(a *arena, r *prng) token {
 	if v.store == nil {
 		panic("cannot choose from empty tokview")
 	}

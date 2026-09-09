@@ -2,10 +2,6 @@ package fate
 
 import "sync/atomic"
 
-type intn interface {
-	Intn(n int) int
-}
-
 type prng struct {
 	uint64 uint64
 }
