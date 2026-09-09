@@ -27,6 +27,7 @@ var (
 	statBigramLearned  = new(expvar.Int)
 	statTrigramLearned = new(expvar.Int)
 	statLearned        = new(expvar.Int)
+	statReplied        = new(expvar.Int)
 )
 
 func init() {
@@ -34,6 +35,7 @@ func init() {
 	stats.Set("BigramLearned", statBigramLearned)
 	stats.Set("TrigramLearned", statTrigramLearned)
 	stats.Set("Learned", statLearned)
+	stats.Set("Replied", statReplied)
 }
 
 // Model is a trigram language model that can learn and respond to
@@ -182,15 +184,19 @@ func (m *Model) Reply(text string) string {
 		return ""
 	}
 
-	tokens := m.conflate(strings.Fields(text))
-	reply := join(m.tokens, m.replyTokens(tokens, &prng{m.rand.Next()}))
+	var tokenBuf [16]token
+	tokens := m.conflate(text, tokenBuf[:0])
 
-	stats.Add("Replied", 1)
+	var pathBuf [16]token
+	r := prng{m.rand.Next()}
+	reply := join(m.tokens, m.replyTokens(tokens, pathBuf[:0], &r))
+
+	statReplied.Add(1)
 
 	return reply
 }
 
-func (m *Model) replyTokens(tokens []token, r intn) []token {
+func (m *Model) replyTokens(tokens, path []token, r *prng) []token {
 	var pivot token
 	if len(tokens) > 0 {
 		pivot = choice(tokens, r)
@@ -202,8 +208,6 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 	fwdctx := bigram{tok0: pivot, tok1: m.bi.Fwd(pivot).Choice(m.arena, r)}
 
 	start, end := m.startTok, m.endTok
-
-	var path []token
 
 	// Compute the beginning of the sentence by walking from
 	// fwdctx back to start.
@@ -230,9 +234,10 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 	return path
 }
 
-func (m *Model) conflate(words []string) []token {
-	var pivots = make([]token, 0, len(words))
-	for _, w := range words {
+func (m *Model) conflate(text string, pivots []token) []token {
+	words := newWords(text)
+	for words.Next() {
+		w := words.Word()
 		n := len(pivots)
 		pivots = m.tokens.AppendSyns(pivots, w)
 		if tok, ok := m.tokens.CheckID(w); ok && !in(pivots[n:], tok) {
@@ -253,7 +258,7 @@ func in(haystack []token, needle token) bool {
 	return false
 }
 
-func (m *Model) followfwd(path []token, tri *trigrams, pos bigram, goal token, r intn) []token {
+func (m *Model) followfwd(path []token, tri *trigrams, pos bigram, goal token, r *prng) []token {
 	for {
 		toks := tri.Fwd(pos)
 		if toks.Len() == 0 {
@@ -270,7 +275,7 @@ func (m *Model) followfwd(path []token, tri *trigrams, pos bigram, goal token, r
 	}
 }
 
-func (m *Model) followrev(path []token, tri *trigrams, pos bigram, goal token, r intn) []token {
+func (m *Model) followrev(path []token, tri *trigrams, pos bigram, goal token, r *prng) []token {
 	for {
 		toks := tri.Rev(pos)
 		if toks.Len() == 0 {
@@ -292,15 +297,16 @@ func join(tokens *syndict, path []token) string {
 		return ""
 	}
 
-	buf := make([]byte, 0, joinsize(tokens, path))
+	var buf strings.Builder
+	buf.Grow(joinsize(tokens, path))
 
-	buf = append(buf, tokens.Word(path[0])...)
+	buf.WriteString(tokens.Word(path[0]))
 	for _, tok := range path[1:] {
-		buf = append(buf, ' ')
-		buf = append(buf, tokens.Word(tok)...)
+		buf.WriteByte(' ')
+		buf.WriteString(tokens.Word(tok))
 	}
 
-	return string(buf)
+	return buf.String()
 }
 
 func reverse(toks []token) {
@@ -322,6 +328,6 @@ func joinsize(tokens *syndict, path []token) int {
 	return count
 }
 
-func choice(toks []token, r intn) token {
+func choice(toks []token, r *prng) token {
 	return toks[r.Intn(len(toks))]
 }

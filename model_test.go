@@ -1,7 +1,6 @@
 package fate
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -23,14 +22,14 @@ func TestModel_Reply(t *testing.T) {
 func TestModel_Conflate(t *testing.T) {
 	model := NewModel(Config{})
 
-	toks := model.conflate(strings.Fields("_"))
+	toks := model.conflate("_", nil)
 	if len(toks) != 0 {
 		t.Errorf("conflate(_) => [%d]token, want [0]token", len(toks))
 	}
 
 	model.Learn("foo bar _ baz")
 
-	toks = model.conflate(strings.Fields("_"))
+	toks = model.conflate("_", nil)
 	if len(toks) != 1 {
 		t.Errorf("conflate(_) => [%d]token, want [1]token", len(toks))
 	}

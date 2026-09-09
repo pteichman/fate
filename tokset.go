@@ -172,7 +172,7 @@ func (t *tokset) Index(a *arena, i int) token {
 }
 
 // Choice returns a token drawn uniformly at random from the set.
-func (t *tokset) Choice(a *arena, r intn) token {
+func (t *tokset) Choice(a *arena, r *prng) token {
 	return t.Index(a, r.Intn(t.Len()))
 }
 
