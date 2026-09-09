@@ -19,19 +19,21 @@ type bigram struct {
 var (
 	stats = expvar.NewMap("fate")
 
-	// The observation counters are on the hot path of Learn, and
+	// The Learn counters are on the hot path, and
 	// expvar.Map.Add looks its key up in a sync.Map on every call.
 	// Resolve each counter once instead; Set publishes them under
 	// the same names as before.
 	statTokenLearned   = new(expvar.Int)
 	statBigramLearned  = new(expvar.Int)
 	statTrigramLearned = new(expvar.Int)
+	statLearned        = new(expvar.Int)
 )
 
 func init() {
 	stats.Set("TokenLearned", statTokenLearned)
 	stats.Set("BigramLearned", statBigramLearned)
 	stats.Set("TrigramLearned", statTrigramLearned)
+	stats.Set("Learned", statLearned)
 }
 
 // Model is a trigram language model that can learn and respond to
@@ -96,8 +98,7 @@ func NewModel(opts Config) *Model {
 		startTok: tokens.ID("<S>"),
 		endTok:   tokens.ID("</S>"),
 
-		bi:  make(bigrams),
-		tri: make(trigrams),
+		tri: newTrigrams(),
 
 		arena: &arena{},
 
@@ -109,10 +110,18 @@ func NewModel(opts Config) *Model {
 // Learn observes the text in a string and makes it available for
 // later replies.
 func (m *Model) Learn(text string) {
-	if !learnable(text) {
+	// Validate the first two words before taking the write lock or
+	// registering either one in the dictionary.
+	iter := newWords(text)
+	if !iter.Next() {
+		return
+	}
+	first := iter.Word()
+	if !iter.Next() {
 		// Refuse to learn single-word inputs.
 		return
 	}
+	second := iter.Word()
 
 	start, end := m.startTok, m.endTok
 
@@ -126,9 +135,15 @@ func (m *Model) Learn(text string) {
 		tok3 token = 0
 	)
 
-	iter := newWords(text)
-
 	m.lock.Lock()
+	tok3 = m.tokens.ID(first)
+	m.observe(tok0, tok1, tok2, tok3)
+	tok0, tok1, tok2 = tok1, tok2, tok3
+
+	tok3 = m.tokens.ID(second)
+	m.observe(tok0, tok1, tok2, tok3)
+	tok0, tok1, tok2 = tok1, tok2, tok3
+
 	for iter.Next() {
 		tok3 = m.tokens.ID(iter.Word())
 		m.observe(tok0, tok1, tok2, tok3)
@@ -144,29 +159,9 @@ func (m *Model) Learn(text string) {
 	m.observe(tok1, tok2, end, end)
 	m.observe(tok2, end, end, end)
 
-	stats.Add("Learned", 1)
+	statLearned.Add(1)
 
 	m.lock.Unlock()
-}
-
-func learnable(s string) bool {
-	n := 0
-	inField := false
-	for i := 0; i < len(s); {
-		space, size := isSpaceAt(s, i)
-		wasInField := inField
-		inField = !space
-		if inField && !wasInField {
-			n++
-		}
-
-		if n > 1 {
-			return true
-		}
-		i += size
-	}
-
-	return false
 }
 
 func (m *Model) observe(tok0, tok1, tok2, tok3 token) {
@@ -212,7 +207,7 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 
 	// Compute the beginning of the sentence by walking from
 	// fwdctx back to start.
-	path = m.followrev(path, m.tri, fwdctx, start, r)
+	path = m.followrev(path, &m.tri, fwdctx, start, r)
 
 	// Reverse what we have so far.
 	reverse(path)
@@ -229,7 +224,7 @@ func (m *Model) replyTokens(tokens []token, r intn) []token {
 
 		// Compute the end of the sentence by walking forward
 		// from fwdctx to end.
-		path = m.followfwd(path, m.tri, fwdctx, end, r)
+		path = m.followfwd(path, &m.tri, fwdctx, end, r)
 	}
 
 	return path
@@ -258,7 +253,7 @@ func in(haystack []token, needle token) bool {
 	return false
 }
 
-func (m *Model) followfwd(path []token, tri trigrams, pos bigram, goal token, r intn) []token {
+func (m *Model) followfwd(path []token, tri *trigrams, pos bigram, goal token, r intn) []token {
 	for {
 		toks := tri.Fwd(pos)
 		if toks.Len() == 0 {
@@ -275,7 +270,7 @@ func (m *Model) followfwd(path []token, tri trigrams, pos bigram, goal token, r 
 	}
 }
 
-func (m *Model) followrev(path []token, tri trigrams, pos bigram, goal token, r intn) []token {
+func (m *Model) followrev(path []token, tri *trigrams, pos bigram, goal token, r intn) []token {
 	for {
 		toks := tri.Rev(pos)
 		if toks.Len() == 0 {

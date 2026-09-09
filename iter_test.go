@@ -11,6 +11,7 @@ func TestIter_Words(t *testing.T) {
 		{"one", []string{"one"}},
 		{"this is a test", []string{"this", "is", "a", "test"}},
 		{"  this is a test  ", []string{"this", "is", "a", "test"}},
+		{"\u2003this\u00a0is a test\u2003", []string{"this", "is", "a", "test"}},
 	}
 
 	for _, tt := range tests {

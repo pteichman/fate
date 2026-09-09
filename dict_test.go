@@ -3,6 +3,7 @@ package fate
 import (
 	"reflect"
 	"testing"
+	"unsafe"
 )
 
 func TestDict_ID(t *testing.T) {
@@ -82,6 +83,63 @@ func TestDict_Syndict(t *testing.T) {
 		if !reflect.DeepEqual(res, tt.expected) {
 			t.Errorf("[%d] Get(%q) => %d, want %d", ti, tt.query, res, tt.expected)
 		}
+	}
+}
+
+func TestSyndict_LazyIdentityStem(t *testing.T) {
+	d := newSyndict(DefaultStemmer)
+	tok := d.ID("hello")
+
+	if len(d.syns) != 0 {
+		t.Fatalf("one identity stem created %d synonym groups, want 0", len(d.syns))
+	}
+	if got := d.Syns("HELLO"); !reflect.DeepEqual(got, []token{tok}) {
+		t.Errorf("Syns(HELLO) => %v, want [%d]", got, tok)
+	}
+
+	other := d.ID("Hello")
+	if len(d.syns) != 1 {
+		t.Fatalf("synonym collision created %d groups, want 1", len(d.syns))
+	}
+	if got := d.Syns("HELLO"); !reflect.DeepEqual(got, []token{tok, other}) {
+		t.Errorf("Syns(HELLO) => %v, want [%d %d]", got, tok, other)
+	}
+}
+
+func TestDict_ClonesWords(t *testing.T) {
+	input := "hello and the rest of a much longer input"
+	word := input[:len("hello")]
+
+	d := newDict()
+	tok := d.ID(word)
+	stored := d.Word(tok)
+
+	inputData := (*reflect.StringHeader)(unsafe.Pointer(&input)).Data
+	storedData := (*reflect.StringHeader)(unsafe.Pointer(&stored)).Data
+	if storedData == inputData {
+		t.Error("dictionary word shares its backing storage with the input")
+	}
+}
+
+type suffixStemmer struct{}
+
+func (suffixStemmer) Stem(s string) string {
+	if len(s) > 0 && s[len(s)-1] == 's' {
+		return s[:len(s)-1]
+	}
+	return s
+}
+
+func TestSyndict_NonIdempotentStemmer(t *testing.T) {
+	d := newSyndict(suffixStemmer{})
+	cats := d.ID("cats")
+	catss := d.ID("catss")
+
+	if got := d.Syns("catss"); !reflect.DeepEqual(got, []token{catss}) {
+		t.Errorf("Syns(catss) => %v, want [%d]", got, catss)
+	}
+	if got := d.Syns("cats"); !reflect.DeepEqual(got, []token{cats}) {
+		t.Errorf("Syns(cats) => %v, want [%d]", got, cats)
 	}
 }
 
