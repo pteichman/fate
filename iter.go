@@ -1,7 +1,6 @@
 package fate
 
 import (
-	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -14,53 +13,65 @@ type words struct {
 
 func newWords(str string) *words {
 	return &words{
-		str: strings.TrimFunc(str, unicode.IsSpace),
+		str: str,
 	}
 }
 
 func (w *words) Next() bool {
 	s := w.str
+	start := 0
 
-	fieldStart := -1
-	fieldEnd := len(s)
-
-	for i := 0; i < len(s); {
-		space, size := isSpaceAt(s, i)
-		if space {
-			if fieldStart >= 0 {
-				fieldEnd = i
+	// Skip leading whitespace. Keep the ASCII path inline because it
+	// accounts for nearly all input in the Learn hot path.
+	for start < len(s) {
+		c := s[start]
+		if c < utf8.RuneSelf {
+			if c != ' ' && (c < '\t' || c > '\r') {
 				break
 			}
-		} else if fieldStart == -1 {
-			fieldStart = i
+			start++
+			continue
+		}
+
+		r, size := utf8.DecodeRuneInString(s[start:])
+		if !unicode.IsSpace(r) {
+			break
+		}
+		start += size
+	}
+
+	if start == len(s) {
+		w.str = ""
+		return false
+	}
+
+	for i := start; i < len(s); {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			if c == ' ' || '\t' <= c && c <= '\r' {
+				w.word = s[start:i]
+				w.str = s[i+1:]
+				return true
+			}
+			i++
+			continue
+		}
+
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if unicode.IsSpace(r) {
+			w.word = s[start:i]
+			w.str = s[i+size:]
+			return true
 		}
 		i += size
 	}
 
-	if fieldStart == -1 {
-		return false
-	}
-
-	// have a word from s[fieldStart:fieldEnd]
-	w.word = s[fieldStart:fieldEnd]
-	w.str = s[fieldEnd:]
+	w.word = s[start:]
+	w.str = ""
 
 	return true
 }
 
 func (w *words) Word() string {
 	return w.word
-}
-
-// isSpaceAt reports whether the character at s[i] is a space, and how
-// many bytes it occupies. Text is overwhelmingly ASCII, for which the
-// space check is a pair of byte comparisons; only multibyte runes take
-// the unicode tables.
-func isSpaceAt(s string, i int) (space bool, size int) {
-	if c := s[i]; c < utf8.RuneSelf {
-		return c == ' ' || '\t' <= c && c <= '\r', 1
-	}
-
-	r, size := utf8.DecodeRuneInString(s[i:])
-	return unicode.IsSpace(r), size
 }

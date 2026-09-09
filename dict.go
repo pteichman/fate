@@ -1,5 +1,7 @@
 package fate
 
+import "strings"
+
 // dict stores 1-grams, mapping between strings and an integer id.
 type dict struct {
 	words []string
@@ -15,14 +17,27 @@ func (d *dict) CheckID(w string) (token, bool) {
 	return tok, ok
 }
 
-func (d *dict) ID(w string) token {
+func (d *dict) intern(w string) (token, bool) {
 	if id, ok := d.ids[w]; ok {
-		return id
+		return id, false
 	}
 
 	id := token(len(d.words))
-	d.words = append(d.words, w)
-	d.ids[w] = id
+	word := cloneString(w)
+	d.words = append(d.words, word)
+	d.ids[word] = id
+	return id, true
+}
+
+func cloneString(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	b.WriteString(s)
+	return b.String()
+}
+
+func (d *dict) ID(w string) token {
+	id, _ := d.intern(w)
 	return id
 }
 
@@ -32,11 +47,9 @@ func (d *dict) Word(tok token) string {
 
 // syndict maintains lists of token synonyms.
 //
-// Like the n-gram maps, syns holds its sets in the map by value: a
-// tokset is 16 pointer-free bytes, so one word's synonyms cost a map
-// slot rather than a pointer, a struct, and a slice of their own. The
-// token buffers of sets too big to fit inline live in the syndict's
-// own arena.
+// Synonym groups are created only for non-identity stems or actual
+// collisions. Their sets live in the map by value, and token buffers
+// too big to fit inline live in the syndict's own arena.
 type syndict struct {
 	d *dict
 
@@ -51,21 +64,40 @@ func (s *syndict) CheckID(word string) (token, bool) {
 }
 
 func (s *syndict) ID(word string) token {
-	if tok, ok := s.d.CheckID(word); ok {
+	tok, fresh := s.d.intern(word)
+	if !fresh {
 		return tok
 	}
 
-	tok := s.d.ID(word)
-
+	// Stem the canonical copy held by the dictionary, not the
+	// substring supplied by Learn, so synonym keys cannot retain
+	// the caller's entire input string.
+	word = s.d.Word(tok)
 	key := s.stemmer.Stem(word)
-	if key != "" {
-		// The set is a copy, so the insert only takes effect
-		// once it goes back into the map. tok is fresh from the
-		// dict, so it is never already present.
-		set := s.syns[key]
-		set.Add(s.arena, tok)
-		s.syns[key] = set
+	if key == "" {
+		return tok
 	}
+
+	set, ok := s.syns[key]
+	if !ok {
+		if canonical, found := s.canonicalStem(key); found {
+			// Identity stems are already represented by the main
+			// dictionary. Materialize a synonym set only when a
+			// second spelling joins that stem.
+			if canonical == tok {
+				return tok
+			}
+			set.Add(s.arena, canonical)
+		} else if key == word {
+			return tok
+		}
+	}
+
+	// The set is a copy, so the insert only takes effect once it
+	// goes back into the map. tok is fresh from the dict, so it is
+	// never already present.
+	set.Add(s.arena, tok)
+	s.syns[key] = set
 
 	return tok
 }
@@ -78,16 +110,40 @@ func (s *syndict) Len() int {
 // order. It allocates; the reply path uses AppendSyns instead.
 func (s *syndict) Syns(word string) []token {
 	key := s.stemmer.Stem(word)
-	set := s.syns[key]
-	return set.Tokens(s.arena)
+	if key == "" {
+		return nil
+	}
+	if set, ok := s.syns[key]; ok {
+		return set.Tokens(s.arena)
+	}
+	if tok, ok := s.canonicalStem(key); ok {
+		return []token{tok}
+	}
+	return nil
 }
 
 // AppendSyns appends the tokens whose words stem the same as word to
 // dst, in unspecified order, without allocating beyond dst's growth.
 func (s *syndict) AppendSyns(dst []token, word string) []token {
 	key := s.stemmer.Stem(word)
-	set := s.syns[key]
-	return set.AppendTo(s.arena, dst)
+	if key == "" {
+		return dst
+	}
+	if set, ok := s.syns[key]; ok {
+		return set.AppendTo(s.arena, dst)
+	}
+	if tok, ok := s.canonicalStem(key); ok {
+		return append(dst, tok)
+	}
+	return dst
+}
+
+func (s *syndict) canonicalStem(key string) (token, bool) {
+	tok, ok := s.d.CheckID(key)
+	if !ok || s.stemmer.Stem(s.d.Word(tok)) != key {
+		return 0, false
+	}
+	return tok, true
 }
 
 func (s *syndict) Word(tok token) string {
